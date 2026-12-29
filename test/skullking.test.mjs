@@ -67,3 +67,5 @@ test('every trick of a round is accounted for', () => {
     assert.ok(t.view.cards * 8 <= 70);
   });
 });
+
+test('needs three players', () => assert.throws(() => table(skullking, { count: 2 }).start()));

@@ -75,7 +75,8 @@ function endRound(t: T) {
 
 export const skullking: TableGame<SkullView, SkullHand, Secret, typeof options> = {
   gameType: 'skullking',
-  counts: [2, 3, 4, 5, 6, 7, 8],
+  // Two players would need the ghost hand of the two-player rules.
+  counts: [3, 4, 5, 6, 7, 8],
   options,
   setup(t) {
     t.state.view = {
