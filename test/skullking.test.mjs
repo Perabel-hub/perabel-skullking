@@ -63,9 +63,23 @@ test('keeps bids hidden until everyone has chosen', () => {
 });
 test('every trick of a round is accounted for', () => {
   playOut(table(skullking, { count: 8, seed: 11 }), undefined, t => {
-    if (t.state.stage === 'roundEnd') assert.equal(t.view.won.reduce((a, b) => a + b), t.view.cards);
+    if (t.state.stage === 'taken' && !t.view.counts.some(Boolean)) assert.equal(t.view.won.reduce((a, b) => a + b), t.view.cards);
+    assert.notEqual(t.state.stage, 'roundEnd');
     assert.ok(t.view.cards * 8 <= 70);
   });
 });
 
 test('needs three players', () => assert.throws(() => table(skullking, { count: 2 }).start()));
+
+test('the next round is dealt right after the last trick, with the points already counted', () => {
+  let round = 1;
+  playOut(table(skullking, { count: 4, seed: 5 }), undefined, t => {
+    if (t.state.phase !== 'playing' || t.view.round === round || t.view.round === 1) return;
+    round = t.view.round;
+    assert.equal(t.state.stage, 'bid');
+    assert.equal(t.view.history.length, round - 1);
+    assert.equal(t.hands[0].cards.length, round);
+    assert.deepEqual(t.state.scores, t.state.scores.map((_, seat) => t.view.history.reduce((sum, seats) => sum + seats[seat].points, 0)));
+  });
+  assert.equal(round, 10);
+});

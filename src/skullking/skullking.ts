@@ -70,7 +70,7 @@ function endRound(t: T) {
   }));
   t.event('round', { round: v.round });
   if (v.round >= v.rounds) t.finishByScore(`${v.rounds}라운드를 모두 마쳤어요.`);
-  else t.ask('roundEnd', t.seats, 20);
+  else deal(t);
 }
 
 export const skullking: TableGame<SkullView, SkullHand, Secret, typeof options> = {
@@ -86,6 +86,7 @@ export const skullking: TableGame<SkullView, SkullHand, Secret, typeof options> 
   },
   act(t, seat, action) {
     const v = t.view, hand = t.hands[seat];
+    // Matches that were between two rounds before the results were left out.
     if (t.stage === 'roundEnd' && action.type === 'ready') {
       if (t.answered(seat)) deal(t);
       return;
@@ -123,7 +124,8 @@ export const skullking: TableGame<SkullView, SkullHand, Secret, typeof options> 
       for (const other of v.trick) if (kindOf(other) === 'loot' && other.seat !== winner) t.secret.alliances.push([other.seat, winner]);
     }
     t.event('trick', { seat: winner ?? undefined });
-    t.pause('taken', 1800);
+    // The last trick stays a little longer, because the next round follows at once.
+    t.pause('taken', v.counts.some(n => n > 0) ? 1800 : 2600);
   },
   resume(t) {
     const v = t.view;
