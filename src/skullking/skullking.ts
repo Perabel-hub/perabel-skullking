@@ -32,6 +32,8 @@ export interface SkullHand { cards: number[]; bid: number | null; playable: numb
 interface Secret { alliances: [number, number][] }
 /** Long enough to see every trick counted, the bids decided and the new points. */
 const showTime = (most: number) => 3400 + most * 420;
+/** Everybody first looks at the cards of a finished trick, then its winner is shown, then each bonus, and then the cards are taken. */
+const trickTime = (bonuses: number) => 3900 + bonuses * 260;
 type T = Table<SkullView, SkullHand, Secret, OptionValues<typeof options>>;
 
 function deal(t: T) {
@@ -119,7 +121,7 @@ export const skullking: TableGame<SkullView, SkullHand, Secret, typeof options> 
     if (!playable(hand.cards, v.trick).includes(card)) throw new Error('낼 수 없는 카드예요.');
     const play: Play = { seat, card };
     if (CARDS[card].kind === 'tigress') {
-      if (action.as !== 'pirate' && action.as !== 'escape') throw new Error('티그리스를 해적과 도망 중에서 선택해 주세요.');
+      if (action.as !== 'pirate' && action.as !== 'escape') throw new Error('티그리스를 해적과 백기 중에서 선택해 주세요.');
       play.as = action.as;
     }
     hand.cards = hand.cards.filter(id => id !== card);
@@ -139,8 +141,7 @@ export const skullking: TableGame<SkullView, SkullHand, Secret, typeof options> 
       for (const other of v.trick) if (kindOf(other) === 'loot' && other.seat !== winner) t.secret.alliances.push([other.seat, winner]);
     }
     t.event('trick', { seat: winner ?? undefined });
-    // Cards that bring a bonus are shown one after the other.
-    t.pause('taken', 2000 + (winner === null ? 0 : bonusCards(v.trick, winner).length * 260));
+    t.pause('taken', trickTime(winner === null ? 0 : bonusCards(v.trick, winner).length));
   },
   resume(t) {
     const v = t.view;

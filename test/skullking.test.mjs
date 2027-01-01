@@ -100,3 +100,39 @@ test('says which cards of a trick bring a bonus', () => {
     [{ card: special('pirate'), points: 30 }, { card: special('pirate', 1), points: 30 }, { card: number(3, 14), points: 20 }]);
   assert.deepEqual(bonusCards(trick(number(0, 14), special('whale'), special('king')), 0), [{ card: number(0, 14), points: 10 }]);
 });
+
+test('pays the bonuses of the classic rules', () => {
+  const worth = (...cards) => { const played = trick(...cards); return trickBonus(played, resolve(played).winner); };
+  for (const suit of [0, 1, 2]) assert.equal(worth(number(suit, 14), number(suit, 2)), 10);
+  assert.equal(worth(number(3, 14), number(0, 2)), 20);
+  assert.equal(worth(special('pirate'), special('mermaid'), special('mermaid', 1)), 40);
+  assert.equal(worth({ card: special('tigress'), as: 'pirate' }, special('mermaid')), 20);
+  assert.equal(worth(special('king'), special('pirate'), special('pirate', 1), { card: special('tigress'), as: 'pirate' }), 90);
+  assert.equal(worth(special('king'), { card: special('tigress'), as: 'escape' }), 0);
+  assert.equal(worth(special('king'), special('mermaid'), special('pirate')), 40);
+  // A wrong bid brings none of them.
+  assert.equal(roundPoints('classic', 4, 2, 2, 50), 90);
+  assert.equal(roundPoints('classic', 4, 2, 1, 50), -10);
+  assert.equal(roundPoints('classic', 4, 0, 1, 50), -40);
+});
+/** Plays the first round with the card each seat holds and the bids of all seats. */
+function oneTrick(cards, bids) {
+  const t = table(skullking, { count: cards.length, options: { expansion: true } }).start();
+  t.hands.forEach((hand, seat) => { hand.cards = [cards[seat]]; });
+  bids.forEach((bid, seat) => t.send(seat, { type: 'bid', bid }));
+  cards.forEach((card, seat) => t.send(seat, { type: 'play', card }));
+  return t;
+}
+test('loot makes an alliance that pays both, and only if both bids are exact', () => {
+  for (const [bids, points] of [[[0, 1, 0], [30, 40, 10]], [[1, 1, 0], [-10, 20, 10]], [[0, 0, 0], [10, -10, 10]]]) {
+    const t = oneTrick([special('loot'), number(0, 9), number(0, 3)], bids);
+    t.advance();
+    assert.deepEqual(t.view.scored.seats.map(seat => seat.points), points);
+  }
+});
+test('a finished trick stays on the table long enough to be looked at', () => {
+  const t = oneTrick([number(0, 14), number(0, 9), number(0, 3)], [1, 0, 0]);
+  assert.equal(t.state.stage, 'taken');
+  assert.equal(t.view.trick.length, 3);
+  assert.equal(t.state.wakeAt - 1_000_000, 4160);
+});
