@@ -3,7 +3,6 @@ import { CARDS, bonusCards, deck, playable, resolve, kindOf, type Play } from '.
 
 export const options = {
   rounds: { values: [5, 7, 10], default: 10 },
-  scoring: { values: ['classic', 'rascal'], default: 'classic' },
   expansion: { values: [true, false], default: false },
 } as const;
 
@@ -60,11 +59,7 @@ function next(t: T, seat: number) {
   t.ask('play', seat);
 }
 
-export function roundPoints(scoring: string, cards: number, bid: number, won: number, bonus: number) {
-  if (scoring === 'rascal') {
-    const off = Math.abs(bid - won);
-    return off > 1 ? 0 : (10 * cards + bonus) / (off ? 2 : 1);
-  }
+export function roundPoints(cards: number, bid: number, won: number, bonus: number) {
   if (bid === 0) return won === 0 ? 10 * cards + bonus : -10 * cards;
   return bid === won ? 20 * bid + bonus : -10 * Math.abs(bid - won);
 }
@@ -76,7 +71,7 @@ function endRound(t: T) {
     v.bonus[b] += 20;
   }
   v.history.push(t.seats.map(i => {
-    const points = roundPoints(t.options.scoring, v.cards, v.bids[i]!, v.won[i], v.bonus[i]);
+    const points = roundPoints(v.cards, v.bids[i]!, v.won[i], v.bonus[i]);
     t.scores[i] += points;
     return { bid: v.bids[i]!, won: v.won[i], points };
   }));

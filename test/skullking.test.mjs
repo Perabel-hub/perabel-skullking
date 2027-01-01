@@ -45,13 +45,10 @@ test('follows suit but always allows special cards', () => {
   assert.deepEqual(playable(hand, trick(special('escape'), number(1, 8))), [number(1, 4), special('pirate')]);
 });
 test('pays bids and bonuses', () => {
-  assert.equal(roundPoints('classic', 5, 3, 3, 30), 90);
-  assert.equal(roundPoints('classic', 5, 3, 1, 30), -20);
-  assert.equal(roundPoints('classic', 7, 0, 0, 0), 70);
-  assert.equal(roundPoints('classic', 7, 0, 2, 0), -70);
-  assert.equal(roundPoints('rascal', 6, 2, 2, 10), 70);
-  assert.equal(roundPoints('rascal', 6, 2, 3, 0), 30);
-  assert.equal(roundPoints('rascal', 6, 2, 4, 0), 0);
+  assert.equal(roundPoints(5, 3, 3, 30), 90);
+  assert.equal(roundPoints(5, 3, 1, 30), -20);
+  assert.equal(roundPoints(7, 0, 0, 0), 70);
+  assert.equal(roundPoints(7, 0, 2, 0), -70);
   assert.equal(trickBonus(trick(special('pirate'), special('king'), number(3, 14)), 1), 50);
   assert.equal(trickBonus(trick(special('king'), special('mermaid'), number(0, 14)), 1), 50);
 });
@@ -83,7 +80,7 @@ test('the points of a round are shown for a moment, and the next one is dealt by
     scored.seats.forEach((seat, i) => {
       assert.equal(seat.tricks.length, seat.won);
       const bonus = seat.extra + seat.tricks.flatMap(trick => trick.bonus).reduce((sum, { points }) => sum + points, 0);
-      assert.equal(seat.points, roundPoints('classic', scored.cards, seat.bid, seat.won, bonus));
+      assert.equal(seat.points, roundPoints(scored.cards, seat.bid, seat.won, bonus));
       assert.equal(seat.points, history.at(-1)[i].points);
     });
     assert.deepEqual(t.state.scores, t.state.scores.map((_, seat) => history.reduce((sum, seats) => sum + seats[seat].points, 0)));
@@ -111,9 +108,9 @@ test('pays the bonuses of the classic rules', () => {
   assert.equal(worth(special('king'), { card: special('tigress'), as: 'escape' }), 0);
   assert.equal(worth(special('king'), special('mermaid'), special('pirate')), 40);
   // A wrong bid brings none of them.
-  assert.equal(roundPoints('classic', 4, 2, 2, 50), 90);
-  assert.equal(roundPoints('classic', 4, 2, 1, 50), -10);
-  assert.equal(roundPoints('classic', 4, 0, 1, 50), -40);
+  assert.equal(roundPoints(4, 2, 2, 50), 90);
+  assert.equal(roundPoints(4, 2, 1, 50), -10);
+  assert.equal(roundPoints(4, 0, 1, 50), -40);
 });
 /** Plays the first round with the card each seat holds and the bids of all seats. */
 function oneTrick(cards, bids) {
@@ -146,4 +143,10 @@ test('the seat that leads the first round is drawn by lot, and the lead then goe
   playOut(table(skullking, { count: 4, seed: 6 }), undefined, t => { if (t.state.stage === 'bid') leads.set(t.view.round, t.view.lead); });
   for (const [round, lead] of leads) assert.equal(lead, (leads.get(1) + round - 1) % 4);
   assert.ok(leads.size > 1);
+});
+
+test('only the classic points are left, whatever an older room still asks for', () => {
+  assert.equal('scoring' in skullking.options, false);
+  const t = table(skullking, { count: 3, options: { scoring: 'rascal' } }).start();
+  assert.equal('scoring' in t.state.options, false);
 });
