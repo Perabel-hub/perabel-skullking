@@ -118,6 +118,7 @@ test('pays the bonuses of the classic rules', () => {
 /** Plays the first round with the card each seat holds and the bids of all seats. */
 function oneTrick(cards, bids) {
   const t = table(skullking, { count: cards.length, options: { expansion: true } }).start();
+  t.edit(state => { state.view.lead = 0; });
   t.hands.forEach((hand, seat) => { hand.cards = [cards[seat]]; });
   bids.forEach((bid, seat) => t.send(seat, { type: 'bid', bid }));
   cards.forEach((card, seat) => t.send(seat, { type: 'play', card }));
@@ -135,4 +136,14 @@ test('a finished trick stays on the table long enough to be looked at', () => {
   assert.equal(t.state.stage, 'taken');
   assert.equal(t.view.trick.length, 3);
   assert.equal(t.state.wakeAt - 1_000_000, 4160);
+});
+
+test('the seat that leads the first round is drawn by lot, and the lead then goes round the table', () => {
+  const firsts = new Set();
+  for (let seed = 0; seed < 40; seed++) firsts.add(table(skullking, { count: 4, seed }).start().view.lead);
+  assert.deepEqual([...firsts].sort(), [0, 1, 2, 3]);
+  const leads = new Map();
+  playOut(table(skullking, { count: 4, seed: 6 }), undefined, t => { if (t.state.stage === 'bid') leads.set(t.view.round, t.view.lead); });
+  for (const [round, lead] of leads) assert.equal(lead, (leads.get(1) + round - 1) % 4);
+  assert.ok(leads.size > 1);
 });

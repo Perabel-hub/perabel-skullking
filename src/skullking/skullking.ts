@@ -19,6 +19,8 @@ export interface SkullView {
   bonus: number[];
   counts: number[];
   trick: Play[];
+  /** The seat that leads the first round, drawn by lot. Matches from before that have none and began with seat 0. */
+  first?: number;
   lead: number;
   /** The seat that takes the finished trick, null when it was destroyed. */
   taken?: number | null;
@@ -47,7 +49,7 @@ function deal(t: T) {
   t.secret.alliances = [];
   Object.assign(v, {
     bids: t.seats.map(() => null), won: t.seats.map(() => 0), bonus: t.seats.map(() => 0),
-    tricks: t.seats.map(() => []), counts: t.seats.map(() => v.cards), trick: [], taken: undefined, lead: (v.round - 1) % t.count,
+    tricks: t.seats.map(() => []), counts: t.seats.map(() => v.cards), trick: [], taken: undefined, lead: ((v.first ?? 0) + v.round - 1) % t.count,
   });
   t.event('deal', { round: v.round });
   t.ask('bid', t.seats);
@@ -95,7 +97,7 @@ export const skullking: TableGame<SkullView, SkullHand, Secret, typeof options> 
   options,
   setup(t) {
     t.state.view = {
-      round: 0, rounds: Number(t.options.rounds), cards: 0, bids: [], won: [], bonus: [], counts: [], trick: [], lead: 0, tricks: [], history: [],
+      round: 0, rounds: Number(t.options.rounds), cards: 0, bids: [], won: [], bonus: [], counts: [], trick: [], first: t.random(t.count), lead: 0, tricks: [], history: [],
     };
     deal(t);
   },
