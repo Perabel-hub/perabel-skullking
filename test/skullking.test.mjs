@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { skullking, roundPoints } from '../dist/skullking/skullking.js';
+import { skullking, dramaTime, roundPoints } from '../dist/skullking/skullking.js';
 import { CARDS, bonusCards, deck, playable, resolve, trickBonus } from '../dist/skullking/cards.js';
 import { contract, playOut, table } from './table.mjs';
 
@@ -28,8 +28,18 @@ test('decides tricks between suits, trump and characters', () => {
   assert.equal(wins(special('pirate'), special('king')), 1);
   assert.equal(wins(special('king'), special('mermaid')), 1);
   assert.equal(wins(special('pirate'), special('king'), special('mermaid')), 2);
+  const three = [special('pirate'), special('king'), special('mermaid')];
+  for (const [a, b, c] of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) assert.equal(wins(three[a], three[b], three[c]), [a, b, c].indexOf(2));
   assert.equal(wins({ card: special('tigress'), as: 'escape' }, number(0, 1)), 1);
   assert.equal(wins({ card: special('tigress'), as: 'pirate' }, number(3, 14)), 0);
+});
+test('waits longer for what the last card sets off', () => {
+  const pirate = special('pirate'), other = special('pirate', 1), king = special('king'), mermaid = special('mermaid'), time = (...cards) => dramaTime(trick(...cards));
+  assert.equal(time(pirate, number(0, 1)), 0);
+  assert.equal(time(pirate, other, king), 1240);
+  assert.equal(time(pirate, king, mermaid), 1900);
+  assert.equal(time(pirate, king, mermaid, number(0, 1)), 0);
+  assert.equal(time(pirate, king, mermaid, special('kraken')), 0);
 });
 test('the kraken destroys a trick and the whale strips it to numbers', () => {
   assert.deepEqual(resolve(trick(number(0, 5), special('kraken'), number(0, 9))), { winner: null, next: 2 });
