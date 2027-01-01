@@ -34,7 +34,14 @@ interface Secret { alliances: [number, number][] }
 /** Long enough to see every trick counted, the bids decided and the new points. */
 const showTime = (most: number) => 3400 + most * 420;
 /** Everybody first looks at the cards of a finished trick, then its winner is shown, then each bonus, and then the cards are taken. */
-const trickTime = (bonuses: number) => 3900 + bonuses * 260;
+const trickTime = (bonuses: number, drama: number) => 3900 + bonuses * 260 + drama;
+/** How much longer the last card keeps everybody looking: the Skull King catches pirate after pirate, and the mermaid sings when all three characters have met. */
+export function dramaTime(plays: Play[]): number {
+  const kinds = plays.map(kindOf), all = (some: typeof kinds) => (['pirate', 'king', 'mermaid'] as const).every(kind => some.includes(kind));
+  if (kinds.includes('kraken') || kinds.includes('whale')) return 0;
+  if (all(kinds)) return all(kinds.slice(0, -1)) ? 0 : 1900;
+  return kinds.at(-1) === 'king' ? kinds.filter(kind => kind === 'pirate').length * 620 : 0;
+}
 type T = Table<SkullView, SkullHand, Secret, OptionValues<typeof options>>;
 
 function deal(t: T) {
@@ -138,7 +145,7 @@ export const skullking: TableGame<SkullView, SkullHand, Secret, typeof options> 
       for (const other of v.trick) if (kindOf(other) === 'loot' && other.seat !== winner) t.secret.alliances.push([other.seat, winner]);
     }
     t.event('trick', { seat: winner ?? undefined });
-    t.pause('taken', trickTime(winner === null ? 0 : bonusCards(v.trick, winner).length));
+    t.pause('taken', trickTime(winner === null ? 0 : bonusCards(v.trick, winner).length, dramaTime(v.trick)));
   },
   resume(t) {
     const v = t.view;
