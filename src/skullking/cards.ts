@@ -68,15 +68,14 @@ export function resolve(plays: Play[]): { winner: number | null; next: number } 
   return { winner: best.seat, next: best.seat };
 }
 
-/** Bonus points inside a won trick, paid only when the winner's bid is exact. */
-export function trickBonus(plays: Play[], winner: number): number {
-  const kinds = plays.map(kindOf);
-  let bonus = plays.reduce((sum, { card }) => sum + (CARDS[card].rank === 14 ? CARDS[card].suit === TRUMP ? 20 : 10 : 0), 0);
-  if (kinds.includes('whale')) return bonus;
-  const won = kinds[plays.findIndex(play => play.seat === winner)];
-  const count = (kind: Kind) => kinds.filter(k => k === kind).length;
-  if (won === 'pirate') bonus += count('mermaid') * 20;
-  if (won === 'king') bonus += count('pirate') * 30;
-  if (won === 'mermaid') bonus += count('king') * 40;
-  return bonus;
+/** Every card in a won trick that brings its winner a bonus, paid only when the bid is exact. */
+export function bonusCards(plays: Play[], winner: number): { card: number; points: number }[] {
+  const kinds = plays.map(kindOf), won = kinds[plays.findIndex(play => play.seat === winner)];
+  // The whale leaves nothing of the characters.
+  const caught = kinds.includes('whale') ? undefined : ({ pirate: ['mermaid', 20], king: ['pirate', 30], mermaid: ['king', 40] } as Partial<Record<Kind, [Kind, number]>>)[won];
+  return plays.flatMap(({ card }, i) => {
+    const { rank, suit } = CARDS[card], points = rank === 14 ? suit === TRUMP ? 20 : 10 : caught?.[0] === kinds[i] ? caught[1] : 0;
+    return points ? [{ card, points }] : [];
+  });
 }
+export const trickBonus = (plays: Play[], winner: number) => bonusCards(plays, winner).reduce((sum, { points }) => sum + points, 0);

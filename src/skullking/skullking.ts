@@ -1,5 +1,5 @@
 import { createTableExecutor, type OptionValues, type Table, type TableGame } from '@perabel-hub/game-core';
-import { CARDS, deck, playable, resolve, trickBonus, kindOf, type Play } from './cards.js';
+import { CARDS, bonusCards, deck, playable, resolve, kindOf, type Play } from './cards.js';
 
 export const options = {
   rounds: { values: [5, 7, 10], default: 10 },
@@ -7,6 +7,8 @@ export const options = {
   expansion: { values: [true, false], default: false },
 } as const;
 
+/** One trick somebody took: the card that took it, and every card that brought a bonus with what it is worth. */
+export interface WonTrick { card: number; as?: Play['as']; bonus: { card: number; points: number }[] }
 export interface SkullView {
   round: number;
   rounds: number;
@@ -20,10 +22,16 @@ export interface SkullView {
   lead: number;
   /** The seat that takes the finished trick, null when it was destroyed. */
   taken?: number | null;
+  /** The tricks each seat has taken in this round. */
+  tricks: WonTrick[][];
+  /** The round that has just been counted, kept while the points are shown. `extra` are bonus points beyond those of the tricks. */
+  scored?: { round: number; cards: number; seats: { bid: number; won: number; points: number; extra: number; tricks: WonTrick[] }[] };
   history: { bid: number; won: number; points: number }[][];
 }
 export interface SkullHand { cards: number[]; bid: number | null; playable: number[] }
 interface Secret { alliances: [number, number][] }
+/** Long enough to see every trick counted, the bids decided and the new points. */
+const showTime = (most: number) => 3400 + most * 420;
 type T = Table<SkullView, SkullHand, Secret, OptionValues<typeof options>>;
 
 function deal(t: T) {
@@ -37,7 +45,7 @@ function deal(t: T) {
   t.secret.alliances = [];
   Object.assign(v, {
     bids: t.seats.map(() => null), won: t.seats.map(() => 0), bonus: t.seats.map(() => 0),
-    counts: t.seats.map(() => v.cards), trick: [], taken: undefined, lead: (v.round - 1) % t.count,
+    tricks: t.seats.map(() => []), counts: t.seats.map(() => v.cards), trick: [], taken: undefined, lead: (v.round - 1) % t.count,
   });
   t.event('deal', { round: v.round });
   t.ask('bid', t.seats);
@@ -58,7 +66,7 @@ export function roundPoints(scoring: string, cards: number, bid: number, won: nu
 }
 
 function endRound(t: T) {
-  const v = t.view;
+  const v = t.view, inTricks = [...v.bonus];
   for (const [a, b] of t.secret.alliances) if (v.bids[a] === v.won[a] && v.bids[b] === v.won[b]) {
     v.bonus[a] += 20;
     v.bonus[b] += 20;
@@ -68,9 +76,14 @@ function endRound(t: T) {
     t.scores[i] += points;
     return { bid: v.bids[i]!, won: v.won[i], points };
   }));
+  v.scored = {
+    round: v.round, cards: v.cards,
+    // A match that began before tricks were kept has none for its running round.
+    seats: v.history.at(-1)!.map((seat, i) => ({ ...seat, extra: v.bonus[i] - inTricks[i], tricks: v.tricks?.[i] ?? [] })),
+  };
   t.event('round', { round: v.round });
   if (v.round >= v.rounds) t.finishByScore(`${v.rounds}라운드를 모두 마쳤어요.`);
-  else deal(t);
+  else t.pause('scored', showTime(Math.max(...v.won)));
 }
 
 export const skullking: TableGame<SkullView, SkullHand, Secret, typeof options> = {
@@ -80,7 +93,7 @@ export const skullking: TableGame<SkullView, SkullHand, Secret, typeof options> 
   options,
   setup(t) {
     t.state.view = {
-      round: 0, rounds: Number(t.options.rounds), cards: 0, bids: [], won: [], bonus: [], counts: [], trick: [], lead: 0, history: [],
+      round: 0, rounds: Number(t.options.rounds), cards: 0, bids: [], won: [], bonus: [], counts: [], trick: [], lead: 0, tricks: [], history: [],
     };
     deal(t);
   },
@@ -120,15 +133,18 @@ export const skullking: TableGame<SkullView, SkullHand, Secret, typeof options> 
     v.lead = leader;
     if (winner !== null) {
       v.won[winner]++;
-      v.bonus[winner] += trickBonus(v.trick, winner);
+      const bonus = bonusCards(v.trick, winner), { card, as } = v.trick.find(one => one.seat === winner)!;
+      v.bonus[winner] += bonus.reduce((sum, { points }) => sum + points, 0);
+      v.tricks?.[winner].push({ card, ...(as ? { as } : {}), bonus });
       for (const other of v.trick) if (kindOf(other) === 'loot' && other.seat !== winner) t.secret.alliances.push([other.seat, winner]);
     }
     t.event('trick', { seat: winner ?? undefined });
-    // The last trick stays a little longer, because the next round follows at once.
-    t.pause('taken', v.counts.some(n => n > 0) ? 1800 : 2600);
+    // Cards that bring a bonus are shown one after the other.
+    t.pause('taken', 2000 + (winner === null ? 0 : bonusCards(v.trick, winner).length * 260));
   },
   resume(t) {
     const v = t.view;
+    if (t.stage === 'scored') return deal(t);
     v.trick = [];
     v.taken = undefined;
     if (v.counts.some(n => n > 0)) next(t, v.lead);

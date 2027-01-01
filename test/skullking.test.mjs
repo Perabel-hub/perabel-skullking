@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { skullking, roundPoints } from '../dist/skullking/skullking.js';
-import { CARDS, deck, playable, resolve, trickBonus } from '../dist/skullking/cards.js';
+import { CARDS, bonusCards, deck, playable, resolve, trickBonus } from '../dist/skullking/cards.js';
 import { contract, playOut, table } from './table.mjs';
 
 contract(test, skullking, (t, seat) => {
@@ -71,15 +71,32 @@ test('every trick of a round is accounted for', () => {
 
 test('needs three players', () => assert.throws(() => table(skullking, { count: 2 }).start()));
 
-test('the next round is dealt right after the last trick, with the points already counted', () => {
-  let round = 1;
+test('the points of a round are shown for a moment, and the next one is dealt by itself', () => {
+  let shown = 0;
   playOut(table(skullking, { count: 4, seed: 5 }), undefined, t => {
-    if (t.state.phase !== 'playing' || t.view.round === round || t.view.round === 1) return;
-    round = t.view.round;
+    const { scored, history, round } = t.view;
+    if (t.state.stage !== 'scored') return;
+    shown++;
+    assert.equal(scored.round, round);
+    assert.equal(history.length, round);
+    assert.deepEqual(t.state.turnIds, []);
+    scored.seats.forEach((seat, i) => {
+      assert.equal(seat.tricks.length, seat.won);
+      const bonus = seat.extra + seat.tricks.flatMap(trick => trick.bonus).reduce((sum, { points }) => sum + points, 0);
+      assert.equal(seat.points, roundPoints('classic', scored.cards, seat.bid, seat.won, bonus));
+      assert.equal(seat.points, history.at(-1)[i].points);
+    });
+    assert.deepEqual(t.state.scores, t.state.scores.map((_, seat) => history.reduce((sum, seats) => sum + seats[seat].points, 0)));
+    const next = structuredClone(t.room);
+    t.advance();
     assert.equal(t.state.stage, 'bid');
-    assert.equal(t.view.history.length, round - 1);
-    assert.equal(t.hands[0].cards.length, round);
-    assert.deepEqual(t.state.scores, t.state.scores.map((_, seat) => t.view.history.reduce((sum, seats) => sum + seats[seat].points, 0)));
+    assert.equal(t.hands[0].cards.length, round + 1);
+    t.room = next;
   });
-  assert.equal(round, 10);
+  assert.equal(shown, 9);
+});
+test('says which cards of a trick bring a bonus', () => {
+  assert.deepEqual(bonusCards(trick(special('pirate'), special('king'), special('pirate', 1), number(3, 14)), 1),
+    [{ card: special('pirate'), points: 30 }, { card: special('pirate', 1), points: 30 }, { card: number(3, 14), points: 20 }]);
+  assert.deepEqual(bonusCards(trick(number(0, 14), special('whale'), special('king')), 0), [{ card: number(0, 14), points: 10 }]);
 });
