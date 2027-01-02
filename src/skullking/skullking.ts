@@ -3,7 +3,6 @@ import { CARDS, bonusCards, deck, playable, resolve, kindOf, type Play } from '.
 
 export const options = {
   rounds: { values: [5, 7, 10], default: 10 },
-  scoring: { values: ['classic', 'rascal'], default: 'classic' },
   expansion: { values: [true, false], default: false },
 } as const;
 
@@ -19,6 +18,8 @@ export interface SkullView {
   bonus: number[];
   counts: number[];
   trick: Play[];
+  /** The seat that leads the first round, drawn by lot. Matches from before that have none and began with seat 0. */
+  first?: number;
   lead: number;
   /** The seat that takes the finished trick, null when it was destroyed. */
   taken?: number | null;
@@ -30,8 +31,17 @@ export interface SkullView {
 }
 export interface SkullHand { cards: number[]; bid: number | null; playable: number[] }
 interface Secret { alliances: [number, number][] }
-/** Long enough to see every trick counted, the bids decided and the new points. */
-const showTime = (most: number) => 3400 + most * 420;
+/** Long enough to see every trick counted, the bids decided and the new points, and then to look at the points for three seconds. */
+export const showTime = (most: number) => 2500 + most * 420 + 3000;
+/** Everybody first looks at the cards of a finished trick, then its winner is shown, then each bonus, and then the cards are taken. */
+const trickTime = (bonuses: number, drama: number) => 3900 + bonuses * 260 + drama;
+/** How much longer the last card keeps everybody looking: the Skull King catches pirate after pirate, and the mermaid sings when all three characters have met. */
+export function dramaTime(plays: Play[]): number {
+  const kinds = plays.map(kindOf), all = (some: typeof kinds) => (['pirate', 'king', 'mermaid'] as const).every(kind => some.includes(kind));
+  if (kinds.includes('kraken') || kinds.includes('whale')) return 0;
+  if (all(kinds)) return all(kinds.slice(0, -1)) ? 0 : 1900;
+  return kinds.at(-1) === 'king' ? kinds.filter(kind => kind === 'pirate').length * 620 : 0;
+}
 type T = Table<SkullView, SkullHand, Secret, OptionValues<typeof options>>;
 
 function deal(t: T) {
@@ -45,7 +55,7 @@ function deal(t: T) {
   t.secret.alliances = [];
   Object.assign(v, {
     bids: t.seats.map(() => null), won: t.seats.map(() => 0), bonus: t.seats.map(() => 0),
-    tricks: t.seats.map(() => []), counts: t.seats.map(() => v.cards), trick: [], taken: undefined, lead: (v.round - 1) % t.count,
+    tricks: t.seats.map(() => []), counts: t.seats.map(() => v.cards), trick: [], taken: undefined, lead: ((v.first ?? 0) + v.round - 1) % t.count,
   });
   t.event('deal', { round: v.round });
   t.ask('bid', t.seats);
@@ -56,11 +66,7 @@ function next(t: T, seat: number) {
   t.ask('play', seat);
 }
 
-export function roundPoints(scoring: string, cards: number, bid: number, won: number, bonus: number) {
-  if (scoring === 'rascal') {
-    const off = Math.abs(bid - won);
-    return off > 1 ? 0 : (10 * cards + bonus) / (off ? 2 : 1);
-  }
+export function roundPoints(cards: number, bid: number, won: number, bonus: number) {
   if (bid === 0) return won === 0 ? 10 * cards + bonus : -10 * cards;
   return bid === won ? 20 * bid + bonus : -10 * Math.abs(bid - won);
 }
@@ -72,7 +78,7 @@ function endRound(t: T) {
     v.bonus[b] += 20;
   }
   v.history.push(t.seats.map(i => {
-    const points = roundPoints(t.options.scoring, v.cards, v.bids[i]!, v.won[i], v.bonus[i]);
+    const points = roundPoints(v.cards, v.bids[i]!, v.won[i], v.bonus[i]);
     t.scores[i] += points;
     return { bid: v.bids[i]!, won: v.won[i], points };
   }));
@@ -93,7 +99,7 @@ export const skullking: TableGame<SkullView, SkullHand, Secret, typeof options> 
   options,
   setup(t) {
     t.state.view = {
-      round: 0, rounds: Number(t.options.rounds), cards: 0, bids: [], won: [], bonus: [], counts: [], trick: [], lead: 0, tricks: [], history: [],
+      round: 0, rounds: Number(t.options.rounds), cards: 0, bids: [], won: [], bonus: [], counts: [], trick: [], first: t.random(t.count), lead: 0, tricks: [], history: [],
     };
     deal(t);
   },
@@ -119,7 +125,7 @@ export const skullking: TableGame<SkullView, SkullHand, Secret, typeof options> 
     if (!playable(hand.cards, v.trick).includes(card)) throw new Error('낼 수 없는 카드예요.');
     const play: Play = { seat, card };
     if (CARDS[card].kind === 'tigress') {
-      if (action.as !== 'pirate' && action.as !== 'escape') throw new Error('티그리스를 해적과 도망 중에서 선택해 주세요.');
+      if (action.as !== 'pirate' && action.as !== 'escape') throw new Error('티그리스를 해적과 백기 중에서 선택해 주세요.');
       play.as = action.as;
     }
     hand.cards = hand.cards.filter(id => id !== card);
@@ -139,8 +145,7 @@ export const skullking: TableGame<SkullView, SkullHand, Secret, typeof options> 
       for (const other of v.trick) if (kindOf(other) === 'loot' && other.seat !== winner) t.secret.alliances.push([other.seat, winner]);
     }
     t.event('trick', { seat: winner ?? undefined });
-    // Cards that bring a bonus are shown one after the other.
-    t.pause('taken', 2000 + (winner === null ? 0 : bonusCards(v.trick, winner).length * 260));
+    t.pause('taken', trickTime(winner === null ? 0 : bonusCards(v.trick, winner).length, dramaTime(v.trick)));
   },
   resume(t) {
     const v = t.view;
