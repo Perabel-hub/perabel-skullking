@@ -31,8 +31,8 @@ export interface SkullView {
 }
 export interface SkullHand { cards: number[]; bid: number | null; playable: number[] }
 interface Secret { alliances: [number, number][] }
-/** Long enough to see every trick counted, the bids decided and the new points. */
-const showTime = (most: number) => 3400 + most * 420;
+/** Long enough to see every trick counted, the bids decided and the new points, and then to look at the points for three seconds. */
+export const showTime = (most: number) => 2500 + most * 420 + 3000;
 /** Everybody first looks at the cards of a finished trick, then its winner is shown, then each bonus, and then the cards are taken. */
 const trickTime = (bonuses: number, drama: number) => 3900 + bonuses * 260 + drama;
 /** How much longer the last card keeps everybody looking: the Skull King catches pirate after pirate, and the mermaid sings when all three characters have met. */

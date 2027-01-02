@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { skullking, dramaTime, roundPoints } from '../dist/skullking/skullking.js';
+import { skullking, dramaTime, roundPoints, showTime } from '../dist/skullking/skullking.js';
 import { CARDS, bonusCards, deck, playable, resolve, trickBonus } from '../dist/skullking/cards.js';
 import { contract, playOut, table } from './table.mjs';
 
@@ -40,6 +40,10 @@ test('waits longer for what the last card sets off', () => {
   assert.equal(time(pirate, king, mermaid), 1900);
   assert.equal(time(pirate, king, mermaid, number(0, 1)), 0);
   assert.equal(time(pirate, king, mermaid, special('kraken')), 0);
+});
+test('leaves three seconds to look at the points once they are counted', () => {
+  // The screen takes 600 ms, 420 for each trick of the best player, 1500 for the bids and a moment for the points to change.
+  for (const most of [0, 1, 10]) assert.ok(showTime(most) - (600 + most * 420 + 1500) >= 3000);
 });
 test('the kraken destroys a trick and the whale strips it to numbers', () => {
   assert.deepEqual(resolve(trick(number(0, 5), special('kraken'), number(0, 9))), { winner: null, next: 2 });
